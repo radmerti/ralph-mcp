@@ -154,3 +154,7 @@ This software is provided "as is", without warranty of any kind. To the maximum 
 You are responsible for your use of this software. Make sure that your use agrees with the law and with your contracts, including the terms of your property management. Always check important information in the portal.
 
 "Ralph" and other names belong to their owners. This project is not connected with them.
+
+## License
+
+[MIT](LICENSE)

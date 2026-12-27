@@ -29,5 +29,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/radmerti/ralph-mcp.git"
-  }
+  },
+  "license": "MIT"
 }
