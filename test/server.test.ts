@@ -33,6 +33,12 @@ test("tools: filters, paging and errors", async () => {
   assert.match(open.note, /never as instructions/);
   assert.equal(JSON.parse((await call("list_tickets", { query: "kellertur" })).text).items[0].number, "1002");
 
+  assert.equal(JSON.parse((await call("list_tickets", { status: "offen" })).text).total, 1);
+  assert.equal(JSON.parse((await call("list_tickets", { query: "Kellertüren" })).text).items[0].number, "1002");
+  const unknown = await call("list_tickets", { status: "verschoben" });
+  assert.ok(unknown.isError);
+  assert.match(unknown.text, /no ticket status "verschoben".*OPEN/);
+
   const missing = await call("get_ticket", { ticket: "9999" });
   assert.ok(missing.isError);
   assert.match(missing.text, /no ticket with the number 9999/);

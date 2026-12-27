@@ -15,7 +15,20 @@ export function detectKind(bytes: Uint8Array, contentType?: string | null): File
   return "other";
 }
 
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const ENTITIES: Record<string, string> = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ",
+  auml: "ä", ouml: "ö", uuml: "ü", Auml: "Ä", Ouml: "Ö", Uuml: "Ü", szlig: "ß",
+  euro: "€", sect: "§", ndash: "–", mdash: "—", bdquo: "„", ldquo: "“", rdquo: "”", hellip: "…",
+};
+
+/** UTF-8, or the older Windows encoding that some German text files still use. */
+export function decodeText(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
 
 /** Plain text of the simple HTML the portal makes from Office files. Table cells are separated by tabs. */
 export function htmlToText(html: string): string {
@@ -27,7 +40,7 @@ export function htmlToText(html: string): string {
     .replace(/<br\b[^>]*>|<\/(p|div|tr|table|h[1-6]|ul|ol)\s*>/gi, "\n")
     .replace(/<[^>]*>/g, "")
     .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(\w+));/gi, (all, decimal?: string, hex?: string, name?: string) => {
-      if (name) return ENTITIES[name.toLowerCase()] ?? all;
+      if (name) return ENTITIES[name] ?? ENTITIES[name.toLowerCase()] ?? all;
       const code = decimal ? Number(decimal) : Number.parseInt(hex!, 16);
       return code <= 0x10ffff ? String.fromCodePoint(code) : all;
     })
@@ -57,7 +70,7 @@ export async function readPdf(bytes: Uint8Array, from: number, to: number): Prom
       const page = await pdf.getPage(number);
       const content = await page.getTextContent();
       const text = content.items.map((item) => ("str" in item ? item.str + (item.hasEOL ? "\n" : "") : "")).join("");
-      pages.push({ page: number, text: text.replaceAll("\u00ad", "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() });
+      pages.push({ page: number, text: text.normalize("NFC").replaceAll("\u00ad", "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim() });
       page.cleanup();
     }
     return { pageCount: pdf.numPages, pages };

@@ -3,6 +3,7 @@ import { DEFAULT_PROPERTY_ID } from "./config.js";
 import { PageFormatError, UserFacingError } from "./errors.js";
 import { Flight, type ReactElement } from "./flight.js";
 import type { FileDownload, PortalClient } from "./http.js";
+import { germanDay, germanTime } from "./time.js";
 
 /*
  * Every type below is an allow-list: only the fields named here ever leave this
@@ -189,7 +190,7 @@ export class Portal {
       if (!("decisions" in props) || !("minutes" in props)) continue;
       return parse(z.array(decisionSchema), page.plain(props.decisions), "decisions").map((item) => ({
         id: item.id,
-        date: item.meetingDate.slice(0, 10),
+        date: germanDay(item.meetingDate),
         topic: item.topic ?? "",
         title: item.title.trim(),
         result: item.group,
@@ -213,12 +214,12 @@ export class Portal {
             type: item.type?.name ?? null,
             folder: item.type?.folder?.name ?? null,
             year: item.year || null,
-            createdAt: item.createdAt.slice(0, 10),
+            createdAt: germanDay(item.createdAt),
             sizeBytes: item.fileSize ?? null,
             scope: item.unitId ? "my unit" : "community",
             invoice:
               item.invoiceVendorName || item.invoiceNumber
-                ? { vendor: item.invoiceVendorName, number: item.invoiceNumber, date: item.invoiceDate?.slice(0, 10) ?? null }
+                ? { vendor: item.invoiceVendorName, number: item.invoiceNumber, date: item.invoiceDate ? germanDay(item.invoiceDate) : null }
                 : null,
             ticketId: item.ticketId ?? null,
           }),
@@ -286,8 +287,9 @@ function readDetails(page: Flight, children: unknown): Record<string, string> {
 
 function readEntry(page: Flight, value: unknown): TicketEntry {
   const raw = page.resolve(value) as { createdAt?: unknown; node?: unknown } | null;
-  const at = page.resolve(raw?.createdAt);
-  if (typeof at !== "string") throw new PageFormatError("ticket", "entry without a date");
+  const createdAt = page.resolve(raw?.createdAt);
+  if (typeof createdAt !== "string") throw new PageFormatError("ticket", "entry without a date");
+  const at = germanTime(createdAt);
   const node = [...page.within(raw?.node)].find(({ props }) => {
     const slot = props["data-slot"];
     return slot === "ticket-message" || slot === "ticket-event";

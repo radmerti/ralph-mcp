@@ -82,11 +82,14 @@ The server runs on your computer. Web and mobile apps cannot start it.
 
 ### 3. Ask a question
 
-- "Which Ralph tickets are open?"
-- "What did the owners decide about the Hausordnung?"
-- "Summarise the Wirtschaftsplan 2026."
+Ask in German or in English:
 
-Most portal content is in German. German search words give the best results.
+- "Welche Tickets sind noch offen?"
+- "Was wurde zur Hausordnung beschlossen?"
+- "Fasse den Wirtschaftsplan 2026 zusammen."
+- "Which tickets are about the elevator?"
+
+Most portal content is in German. The search accepts different spellings (`Tür`, `Tuer`) and plurals (`Verträge` finds `Vertrag`). It does not search for synonyms.
 
 ## Tools
 
@@ -131,6 +134,7 @@ A session is valid for approximately 7 days. Then run `login` again.
 
 ## Limits
 
+- All dates and times are in German time (Europe/Berlin).
 - Scanned documents without a text layer cannot be read. Use `download_document`.
 - The server was tested with one owner account on macOS. Windows and Linux are not tested.
 - Claude Code was tested with the portal. For Codex, Gemini CLI and Vibe, only the setup command was tested. The instructions for the Claude desktop app and Antigravity follow the vendor documentation of December 2026.

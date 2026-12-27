@@ -5,11 +5,12 @@ import path from "node:path";
 import { test } from "node:test";
 import { parseBaseUrl } from "../src/config.js";
 import { PageFormatError, SignInRequiredError } from "../src/errors.js";
-import { detectKind, htmlToText, readPdf, safeFileName, saveFile } from "../src/files.js";
+import { decodeText, detectKind, htmlToText, readPdf, safeFileName, saveFile } from "../src/files.js";
 import { Flight } from "../src/flight.js";
 import { PortalClient } from "../src/http.js";
 import { germanDate, Portal } from "../src/portal.js";
-import { matches, paginate } from "../src/search.js";
+import { matches, paginate, ticketStatus } from "../src/search.js";
+import { germanDay, germanTime } from "../src/time.js";
 import { DOCUMENT, FakePortal, makePdf, MemoryStore, PROPERTY, rows, SCAN, TICKET } from "./fake-portal.js";
 
 function setup(store = new MemoryStore()) {
@@ -57,9 +58,9 @@ test("tickets: list and thread", async () => {
   assert.deepEqual(ticket.details, { Nummer: "#1001 · Dringend", Kategorie: "Instandhaltung / Aufzug" });
   assert.deepEqual(ticket.attachments, [{ documentId: DOCUMENT, name: "Angebot.pdf" }]);
   assert.deepEqual(ticket.entries, [
-    { at: "2026-01-02T08:00:00.000Z", kind: "message", author: "Mia Verwalter", side: "management", text: "Kosten: ca. 1.200 €\nBitte prüfen: das Angebot" },
-    { at: "2026-01-03T08:00:00.000Z", kind: "event", author: "Mia Verwalter", side: null, text: "Status aktualisiert In Bearbeitung" },
-    { at: "2026-01-04T08:00:00.000Z", kind: "message", author: "Otto Beispiel", side: "owners", text: "$50 Rabatt?\n\n- erstens\n- zweitens" },
+    { at: "2026-01-02T09:00:00+01:00", kind: "message", author: "Mia Verwalter", side: "management", text: "Kosten: ca. 1.200 €\nBitte prüfen: das Angebot" },
+    { at: "2026-01-03T09:00:00+01:00", kind: "event", author: "Mia Verwalter", side: null, text: "Status aktualisiert In Bearbeitung" },
+    { at: "2026-01-04T09:00:00+01:00", kind: "message", author: "Otto Beispiel", side: "owners", text: "$50 Rabatt?\n\n- erstens\n- zweitens" },
   ]);
 });
 
@@ -160,8 +161,8 @@ test("documents: preview for reading, original for saving", async () => {
 });
 
 test("HTML previews become readable text", () => {
-  const html = `<style>p{}</style><p>M&uuml;ll &amp; M&#252;he</p><img src="data:image/png;base64,AAAA"><table><tr><td>Miete</td><td>1&nbsp;&lt; 2</td></tr></table><ul><li>eins</li></ul>`;
-  assert.equal(htmlToText(html), "M&uuml;ll & Mühe\nMiete\t1 < 2\t\n\n- eins");
+  const html = `<style>p{}</style><p>M&uuml;ll &amp; M&#252;he</p><p>&Uuml;bergabe Stra&szlig;e, 5&nbsp;&euro;</p><img src="data:image/png;base64,AAAA"><table><tr><td>Miete</td><td>1&nbsp;&lt; 2</td></tr></table><ul><li>eins</li></ul>`;
+  assert.equal(htmlToText(html), "Müll & Mühe\nÜbergabe Straße, 5 €\nMiete\t1 < 2\t\n\n- eins");
 });
 
 test("small helpers", () => {
@@ -172,4 +173,53 @@ test("small helpers", () => {
   assert.deepEqual(paginate([1, 2, 3], 0, 2), { total: 3, offset: 0, items: [1, 2], nextOffset: 2 });
   assert.throws(() => parseBaseUrl("http://app.ralphpm.com"));
   assert.ok(SCAN);
+});
+
+test("search: German spellings, plurals and compounds", () => {
+  const found: [query: string, text: string][] = [
+    ["Tuer", "Kellertür klemmt"],
+    ["TÜR", "2026-01-02-kellertuer.pdf"],
+    ["Tür", "Kellertu\u0308r klemmt"],
+    ["Gebäudeversicherung", "2026-wohngebaeudeversicherung.pdf"],
+    ["Gebäudeversicherung", "2024-wohngebaudeversicherung.pdf"],
+    ["Gebaeudeversicherung", "Wohngebäudeversicherung"],
+    ["Straße", "strassenreinigung"],
+    ["Strasse", "Straßenreinigung"],
+    ["Beschlüsse", "Beschluss über die Hausordnung"],
+    ["Wirtschaftspläne", "Wirtschaftsplan 2026"],
+    ["Verträge", "Wartungsvertrag"],
+    ["Türen", "Kellertür klemmt"],
+    ["Schlüsseln", "Schlüssel nachbestellen"],
+    ["Rechnungen 2026", "2026-rechnung-aufzug.pdf"],
+  ];
+  for (const [query, text] of found) assert.ok(matches(query, [text]), `"${query}" should find "${text}"`);
+  const notFound: [query: string, text: string][] = [
+    ["Tür", "Reparatur der Heizung"],
+    ["Türen", "Reparaturen"],
+    ["Tuer", "Temperatur im Keller"],
+    ["Verwalter", "Verwaltung"],
+    ["Müll Tür", "Müll im Hof"],
+  ];
+  for (const [query, text] of notFound) assert.ok(!matches(query, [text]), `"${query}" should not find "${text}"`);
+});
+
+test("ticket status: German words and portal labels", () => {
+  for (const word of ["offen", "Offene", "OPEN"]) assert.equal(ticketStatus(word), "OPEN");
+  for (const word of ["erledigt", "erledigte", "geschlossen", "done"]) assert.equal(ticketStatus(word), "DONE");
+  assert.equal(ticketStatus("In Bearbeitung"), "IN_PROGRESS");
+  assert.equal(ticketStatus("in progress"), "IN_PROGRESS");
+  assert.equal(ticketStatus("Wartet auf Dienstleister"), "WAITING_FOR_PARTNER");
+});
+
+test("times are German time, in winter and in summer", () => {
+  assert.equal(germanTime("2026-01-02T23:30:00.000Z"), "2026-01-03T00:30:00+01:00");
+  assert.equal(germanTime("2026-07-01T22:15:00.000Z"), "2026-07-02T00:15:00+02:00");
+  assert.equal(germanDay("2025-12-31T23:00:00.000Z"), "2026-01-01");
+  assert.equal(germanDay("2026-01-01"), "2026-01-01");
+  assert.equal(germanTime("unbekannt"), "unbekannt");
+});
+
+test("text files in the older Windows encoding keep their umlauts", () => {
+  assert.equal(decodeText(new Uint8Array([0x54, 0xfc, 0x72, 0x20, 0x80])), "Tür €");
+  assert.equal(decodeText(new TextEncoder().encode("Tür €")), "Tür €");
 });
